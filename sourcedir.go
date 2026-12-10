@@ -182,7 +182,7 @@ func addWorkModules(mods map[string]string, gowork string) {
 }
 
 func isFile(p string) bool {
-	fi, err := os.Stat(p)
+	fi, err := os.Stat(p) // #nosec G703 -- go.mod/go.work lookup in the developer's own tree (cwd, GOWORK), not request input
 	return err == nil && !fi.IsDir()
 }
 
@@ -219,7 +219,7 @@ func goWorkUses(gowork string) []string {
 // goFileLines returns the non-empty lines of a go.mod or go.work file split
 // into fields, with // comments removed and "(" split off a directive.
 func goFileLines(name string) [][]string {
-	f, err := os.Open(name)
+	f, err := os.Open(name) // #nosec G304 G703 -- reads go.mod/go.work found from the cwd or GOWORK, not request input
 	if err != nil {
 		return nil
 	}
@@ -256,7 +256,10 @@ func goListDir(dir string) (string, error) {
 			importPath = dir[:at]
 		}
 	}
-	out, err := exec.Command("go", "list", "-f", "{{.Dir}}", importPath).Output()
+	if strings.HasPrefix(importPath, "-") {
+		return "", fmt.Errorf("go list: invalid import path %q", importPath)
+	}
+	out, err := exec.Command("go", "list", "-f", "{{.Dir}}", importPath).Output() // #nosec G204 -- fixed command, no shell; importPath is a package path from the binary's debug info and can't start with "-"
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
