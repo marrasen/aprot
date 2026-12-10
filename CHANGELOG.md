@@ -10,6 +10,19 @@ This file was introduced at v0.44.0; for the history of earlier releases see the
 
 ## [Unreleased]
 
+### Security
+
+- **gorilla/websocket bumped to the commit that fixes GO-2026-6278.**
+  v1.5.3 masked client frames with keys from `math/rand`, which are
+  predictable; this affects the Go client (`aprot/client`). There is no
+  tagged gorilla release with the fix, so aprot now requires
+  `v1.5.4-0.20240701034025-d67f41855da4`, which also brings
+  `golang.org/x/net`. That gorilla commit changes two server details: a
+  request without an `Upgrade: websocket` header now gets 426 Upgrade
+  Required instead of 400, and subprotocol negotiation picks the first
+  match in the client's order instead of the server's. aprot uses neither
+  subprotocols nor the 400 status.
+
 ## [0.67.0] - 2026-11-23
 
 One client that stops reading no longer holds up `Server.Broadcast` for
