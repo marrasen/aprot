@@ -174,7 +174,11 @@ func (g *GoGenerator) Generate() (map[string]string, error) {
 	g.topLevel = nil
 	g.importChecked = make(map[reflect.Type]bool)
 	g.errs = nil
-	g.meta = g.extractMeta()
+	meta, err := g.extractMeta()
+	if err != nil {
+		return nil, err
+	}
+	g.meta = meta
 
 	// Pass 1: discover every named type and import.
 	g.rendering = false
@@ -1596,13 +1600,20 @@ func writeDoc(b *strings.Builder, doc string) {
 }
 
 // extractMeta parses the source of every client group's package for docs
-// and parameter names, keyed by package path.
-func (g *GoGenerator) extractMeta() map[string]*goSourceMeta {
-	dirs := make(map[string]string) // pkg path → dir
+// and parameter names, keyed by package path. It fails when a group's
+// source isn't on disk, rather than generating a client without them.
+func (g *GoGenerator) extractMeta() (map[string]*goSourceMeta, error) {
+	groups := make(map[string]*HandlerGroup)
 	for _, grp := range g.clientGroups() {
-		if dir := grp.group.SourceDir(); dir != "" {
-			dirs[g.groupPkgPath(grp.group)] = dir
-		}
+		groups[grp.group.Name] = grp.group
+	}
+	groupDirs, err := generatorSourceDirs(groups)
+	if err != nil {
+		return nil, err
+	}
+	dirs := make(map[string]string) // pkg path → dir
+	for name, dir := range groupDirs {
+		dirs[g.groupPkgPath(groups[name])] = dir
 	}
 	out := make(map[string]*goSourceMeta, len(dirs))
 	for pkg, dir := range dirs {
@@ -1611,7 +1622,7 @@ func (g *GoGenerator) extractMeta() map[string]*goSourceMeta {
 			typeDocs:   extractTypeDocs(dir),
 		}
 	}
-	return out
+	return out, nil
 }
 
 // extractTypeDocs collects the doc comments of every type declaration in

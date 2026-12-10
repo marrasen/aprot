@@ -755,7 +755,10 @@ func (g *Generator) Generate() (map[string]string, error) {
 	}
 
 	// Extract source metadata from AST
-	meta := g.extractAllSourceMeta()
+	meta, err := g.extractAllSourceMeta()
+	if err != nil {
+		return nil, err
+	}
 
 	// Phase 2: handler groups
 	for _, group := range g.clientGroups() {
@@ -922,7 +925,10 @@ func (g *Generator) GenerateTo(w io.Writer) error {
 	}
 
 	// Extract source metadata from AST
-	meta := g.extractAllSourceMeta()
+	meta, err := g.extractAllSourceMeta()
+	if err != nil {
+		return err
+	}
 
 	// Build combined template data
 	data := templateData{
@@ -990,7 +996,7 @@ func (g *Generator) GenerateTo(w io.Writer) error {
 		content = results["client.ts"]
 	}
 
-	_, err := io.WriteString(w, content)
+	_, err = io.WriteString(w, content)
 	return err
 }
 
@@ -2128,15 +2134,19 @@ func (g *Generator) clientGroups() map[string]*HandlerGroup {
 	return groups
 }
 
-// extractAllSourceMeta extracts source metadata for all registered handler groups.
-func (g *Generator) extractAllSourceMeta() *sourceMeta {
-	dirs := make(map[string]bool)
-	for _, group := range g.registry.Groups() {
-		if dir := group.SourceDir(); dir != "" {
-			dirs[dir] = true
-		}
+// extractAllSourceMeta extracts source metadata for all registered handler
+// groups. It fails when a group's source isn't on disk, rather than
+// generating a client without godoc and parameter names.
+func (g *Generator) extractAllSourceMeta() (*sourceMeta, error) {
+	groupDirs, err := generatorSourceDirs(g.registry.Groups())
+	if err != nil {
+		return nil, err
 	}
-	return extractSourceMeta(dirs)
+	dirs := make(map[string]bool, len(groupDirs))
+	for _, dir := range groupDirs {
+		dirs[dir] = true
+	}
+	return extractSourceMeta(dirs), nil
 }
 
 // extractSourceMeta parses Go source files and collects parameter names and godoc comments

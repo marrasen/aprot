@@ -367,6 +367,7 @@ http.Handle("/mcp", mcp.NewAdapter(server, mcp.Options{ServerName: "todos"}))
 - Works with every registration mode. `RegisterMCP(&h, mw...)` + `EnableMCP` = MCP-only group: no WS dispatch, no REST routes, no OpenAPI, no generated TS client — the mode for curated model-facing tool groups. `mcp.NewAdapter` panics if a `RegisterMCP` group has no tools enabled (it would be reachable nowhere).
 - The TS generator emits socket-reachable groups only: `RegisterREST`-only and `RegisterMCP` groups are skipped (their socket calls could never succeed).
 - Deployed binaries have no source for godoc extraction: `aprot.GenerateSourceDocsGo(registry, pkg)` emits a committed Go file whose `RegisterSourceDocs(r)` bakes docs in (feeds OpenAPI + REST param names + MCP).
+- Generators (`GenerateSourceDocsGo`, TS `Generator`, `GoGenerator`) return an error when a handler group's source isn't on disk — never silently empty docs/`arg0` params. `-trimpath` builds work: `<module>/<dir>` paths resolve via go.mod/go.work walk-up, `<module>@<version>/<dir>` via `go list`. Runtime extraction (MCP/REST/OpenAPI without baked docs) stays best-effort.
 
 ## Error Handling
 

@@ -380,6 +380,10 @@
 // file that bakes the extracted docs into the build (commit it and
 // regenerate alongside the TypeScript clients; the emitted
 // RegisterSourceDocs seeds the registry via [Registry.SetSourceDocs]).
+// The generators fail when a handler group's source can't be found, rather
+// than emitting output without docs. They also work when built with
+// -trimpath: recorded "<module path>/<dir>" paths are mapped back to the
+// module on disk.
 //
 // Use [ServerOptions] to configure client reconnection behavior and
 // connection hardening. The reconnect settings are sent to clients on

@@ -1234,6 +1234,8 @@ registry := api.NewRegistry(...)
 api.RegisterSourceDocs(registry)
 ```
 
+The generators (`GenerateSourceDocsGo`, the TypeScript and Go client generators) return an error when a handler group's source isn't on disk, instead of emitting output without godoc and parameter names. A generator built with `-trimpath` (for example through `GOFLAGS`) still finds the source: the recorded `<module path>/<dir>` paths are mapped back to the main or workspace module, and to dependency modules through `go list`. At runtime, extraction stays best-effort, since a deployed binary has no source.
+
 ## OpenAPI Generation
 
 Generate an OpenAPI 3.0 spec from your handlers. Only handlers registered with `RegisterREST` are included:
