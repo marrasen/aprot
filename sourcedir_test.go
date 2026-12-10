@@ -152,17 +152,113 @@ func TestGenerators_FailWhenSourceMissing(t *testing.T) {
 
 // A handler group from a dependency module records
 // "<module>@<version>/<dir>" under -trimpath; the generators resolve it with
-// the go command. Here the "dependency" is aprot itself.
-func TestGoListDir_VersionedPath(t *testing.T) {
+// the go command, which knows the module cache.
+func TestGoListDir_DependencyModule(t *testing.T) {
+	dir, err := goListDir("github.com/go-playground/validator/v10@v10.30.5")
+	if err != nil {
+		t.Fatalf("goListDir: %v", err)
+	}
+	if !strings.Contains(filepath.ToSlash(dir), "github.com/go-playground/validator/v10@v10.30.5") || !isFile(filepath.Join(dir, "validator.go")) {
+		t.Errorf("goListDir = %q, want the module cache dir of validator v10.30.5", dir)
+	}
+	// The go command's own message comes through, not just "exit status 1".
+	_, err = goListDir("example.com/not/a/package@v1.0.0/sub")
+	if err == nil || !strings.Contains(err.Error(), "example.com/not/a/package/sub") || strings.TrimSpace(err.Error()) == "exit status 1" {
+		t.Errorf("goListDir error = %v, want the go command's message for the import path", err)
+	}
+}
+
+// Older-style trimming (-gcflags=all=-trimpath=$PWD) records a path relative
+// to the build directory; it resolves against the working directory.
+func TestSourceDirOnDisk_RelativePath(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"go.mod":         "module example.com/m\n",
+		"api/handler.go": "package api\n",
+	})
+	t.Chdir(root)
+	if got, ok := sourceDirOnDisk("api"); !ok || got != "api" {
+		t.Errorf("sourceDirOnDisk(%q) = %q, %v; want %q, true", "api", got, ok, "api")
+	}
+	if _, ok := sourceDirOnDisk("missing"); ok {
+		t.Error("sourceDirOnDisk resolved a directory that does not exist")
+	}
+}
+
+// GOWORK naming a go.work file wins over the one found walking up, and
+// GOWORK=off uses the nearest go.mod.
+func TestSourceDirOnDisk_GOWORK(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"go.work":           "go 1.27\nuse ./app\n",
+		"app/go.mod":        "module example.com/app\n",
+		"app/api/h.go":      "package api\n",
+		"other/go.work":     "go 1.27\nuse ../lib\n",
+		"lib/go.mod":        "module example.com/lib\n",
+		"lib/api/h.go":      "package api\n",
+		"app/tools/go.mod":  "module example.com/app/tools\n",
+		"app/tools/main.go": "package main\n",
+	})
+	t.Chdir(filepath.Join(root, "app", "tools"))
+
+	t.Setenv("GOWORK", filepath.Join(root, "other", "go.work"))
+	if got, ok := sourceDirOnDisk("example.com/lib/api"); !ok || got != filepath.Join(root, "lib", "api") {
+		t.Errorf("explicit GOWORK: got %q, %v", got, ok)
+	}
+	if _, ok := sourceDirOnDisk("example.com/app/api"); ok {
+		t.Error("explicit GOWORK: resolved a module the named go.work does not use")
+	}
+
+	t.Setenv("GOWORK", "off")
+	if got, ok := sourceDirOnDisk("example.com/app/tools"); !ok || got != filepath.Join(root, "app", "tools") {
+		t.Errorf("GOWORK=off: got %q, %v", got, ok)
+	}
+	if _, ok := sourceDirOnDisk("example.com/app/api"); ok {
+		t.Error("GOWORK=off: used the go.work found walking up")
+	}
+}
+
+type promotedBase struct{}
+
+func (*promotedBase) Hello(ctx context.Context) (string, error) { return "hi", nil }
+
+type promotedHandlers struct{ promotedBase }
+
+type promotedValueBase struct{}
+
+func (promotedValueBase) Bye(ctx context.Context) (string, error) { return "bye", nil }
+
+type promotedPtrHandlers struct{ *promotedValueBase }
+
+type pinger interface {
+	Ping(ctx context.Context) (string, error)
+}
+
+type interfaceHandlers struct{ pinger }
+
+// Methods promoted from an embedded struct are wrappers too; the recorded
+// source dir is the file that declares them. Methods promoted from an
+// embedded interface have no file: nothing is recorded, and the generators
+// don't fail over it.
+func TestRegister_PromotedMethodSourceDir(t *testing.T) {
+	r := NewRegistry()
+	r.Register(&promotedHandlers{})
+	r.Register(&promotedPtrHandlers{promotedValueBase: &promotedValueBase{}})
+	r.Register(&interfaceHandlers{pinger: valueReceiverHandlers{}})
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(wd, "tasks")
-	if got, ok := goListDir("github.com/marrasen/aprot@v0.35.1/tasks"); !ok || got != want {
-		t.Errorf("goListDir = %q, %v; want %q", got, ok, want)
+	for _, name := range []string{"promotedHandlers", "promotedPtrHandlers"} {
+		recorded := r.Groups()[name].SourceDir()
+		if got, ok := sourceDirOnDisk(recorded); !ok || got != wd {
+			t.Errorf("%s: SourceDir() = %q, resolves to %q, want %q", name, recorded, got, wd)
+		}
 	}
-	if _, ok := goListDir("example.com/not/a/package@v1.0.0"); ok {
-		t.Error("goListDir resolved a package that does not exist")
+	if got := r.Groups()["interfaceHandlers"].SourceDir(); got != "" {
+		t.Errorf("interfaceHandlers: SourceDir() = %q, want \"\"", got)
+	}
+	if _, err := NewGenerator(r).Generate(); err != nil {
+		t.Errorf("Generate: %v", err)
 	}
 }
