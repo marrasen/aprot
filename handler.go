@@ -6,9 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"unicode"
@@ -183,8 +181,11 @@ type HandlerGroup struct {
 	socket     bool   // methods are in the WS dispatch map (Register, not RegisterREST/RegisterMCP)
 }
 
-// SourceDir returns the directory containing the handler's Go source files.
-// Discovered automatically via runtime.FuncForPC during Register().
+// SourceDir returns the directory containing the handler's Go source files,
+// as recorded in the binary. Discovered automatically via runtime.FuncForPC
+// during Register(). In a binary built with -trimpath it is
+// "<module path>/<dir in module>" rather than an absolute path; godoc
+// extraction maps that back to the module on disk.
 func (g *HandlerGroup) SourceDir() string {
 	return g.sourceDir
 }
@@ -405,12 +406,7 @@ func (r *Registry) register(handler any, addToWSDispatch bool, middleware ...Mid
 
 			// Extract source directory from the first valid method
 			if group.sourceDir == "" {
-				pc := method.Func.Pointer()
-				fn := runtime.FuncForPC(pc)
-				if fn != nil {
-					file, _ := fn.FileLine(pc)
-					group.sourceDir = filepath.Dir(file)
-				}
+				group.sourceDir = methodSourceDir(t, method)
 			}
 		}
 	}

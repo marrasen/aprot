@@ -70,13 +70,7 @@ func (r *Registry) resolveSourceMeta() *sourceMeta {
 	if r.sourceDocs != nil {
 		return r.sourceDocs
 	}
-	dirs := make(map[string]bool)
-	for _, group := range r.groups {
-		if dir := group.SourceDir(); dir != "" {
-			dirs[dir] = true
-		}
-	}
-	return extractSourceMeta(dirs)
+	return extractSourceMeta(runtimeSourceDirs(r.groups))
 }
 
 // GenerateSourceDocsGo extracts godoc metadata from the registered handler
@@ -90,17 +84,20 @@ func (r *Registry) resolveSourceMeta() *sourceMeta {
 // Call the emitted RegisterSourceDocs right after building the registry.
 // Commit the file and regenerate it alongside the TypeScript clients, so CI
 // can catch drift the same way (#312). Must run where the handler source is
-// on disk — the same environment the client generators run in. Output is
-// deterministic for a given source tree.
+// on disk — the same environment the client generators run in — and returns
+// an error when a handler group's source can't be found, rather than
+// emitting empty docs. Output is deterministic for a given source tree.
 func GenerateSourceDocsGo(registry *Registry, goPackage string) ([]byte, error) {
 	if goPackage == "" {
 		return nil, fmt.Errorf("aprot: GenerateSourceDocsGo requires a package name")
 	}
-	dirs := make(map[string]bool)
-	for _, group := range registry.Groups() {
-		if dir := group.SourceDir(); dir != "" {
-			dirs[dir] = true
-		}
+	groupDirs, err := generatorSourceDirs(registry.Groups())
+	if err != nil {
+		return nil, err
+	}
+	dirs := make(map[string]bool, len(groupDirs))
+	for _, dir := range groupDirs {
+		dirs[dir] = true
 	}
 	meta := extractSourceMeta(dirs)
 
