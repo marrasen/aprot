@@ -10,6 +10,18 @@ This file was introduced at v0.44.0; for the history of earlier releases see the
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-10
+
+The code generators find handler source again when they are built with
+`-trimpath`, and fail with an error when the source really is missing,
+instead of writing docs and clients without godoc and with parameters named
+`arg0` (#428). gorilla/websocket moves to the commit that fixes
+GO-2026-6278 (#429).
+
+The fail-loudly change is **breaking** for a generator that silently wrote
+empty docs before; see Changed. The wire protocol and the TypeScript and Go
+clients are unchanged.
+
 ### Changed
 
 - **The generators fail when a handler group's source can't be found.**
@@ -1468,7 +1480,8 @@ authorization input (#330, #336, #337).
   resource-exhaustion blast radius of a single misbehaving connection (#222).
 - Static analysis (`gosec`) and vulnerability scanning (`govulncheck`) added to CI (#207 P3).
 
-[Unreleased]: https://github.com/marrasen/aprot/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/marrasen/aprot/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/marrasen/aprot/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/marrasen/aprot/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/marrasen/aprot/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/marrasen/aprot/compare/v0.64.0...v0.65.0
